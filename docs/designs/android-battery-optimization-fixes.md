@@ -96,13 +96,13 @@ None.
 
 - Hardened `ActionsUtils.isIntentAvailable` to verify resolved `ActivityInfo.exported` (unless same package) and required `ActivityInfo.permission`, preventing `SecurityException` crashes on OEM internal activities.
 - Added `SecurityException` catch alongside `ActivityNotFoundException` in `BatteryOptimizationHelper.launchIntentAndVerify`.
-- Extended OEM-wide improvements per user request:
-  - `Oppo.java`: check both `Build.BRAND` and `Build.MANUFACTURER`; set `supportsBackgroundRestriction(true)`; prioritize `openApplicationInfo` on `SDK_INT >= 31` to match guide.
-  - `Vivo.java`: include `iqoo` detection; set `supportsBackgroundRestriction(true)`; prioritize `openApplicationInfo` + App Info guide on `SDK_INT >= 31`.
-  - `Xiaomi.java`: set `supportsBackgroundRestriction(true)`; pass `package_name` and `package_label` extras on `HiddenAppsConfigActivity` / `HiddenAppsContainerManagementActivity`.
-  - `OnePlus.java`: set `supportsBackgroundRestriction(true)`; prioritize `openApplicationInfo` on `SDK_INT >= 31` and include ColorOS-merged `com.oplus.battery` / `com.oplus.safecenter` components.
+- Extended OEM-wide improvements aligned with published OEM OS documentation (`dontkillmyapp.com` / ColorOS / FuntouchOS / HyperOS / EMUI / HiOS):
+  - `Oppo.java`: check both `Build.BRAND` and `Build.MANUFACTURER`; set `supportsBackgroundRestriction(true)`; on `SDK_INT >= 31` prioritize `openApplicationInfo` for Power Saving and add verified `com.oplus.battery/com.oplus.startupapp.view.StartupAppListActivity` + `openApplicationInfo` fallback + `Battery usage -> Allow auto launch` guide for Auto-Start.
+  - `Vivo.java`: include `iqoo` detection; set `supportsBackgroundRestriction(true)`; prioritize `openApplicationInfo` + App Info (`Unrestricted` / `High background power usage`) guide on `SDK_INT >= 31`.
+  - `Xiaomi.java`: set `supportsBackgroundRestriction(true)`; pass `package_name` and `package_label` extras on `HiddenAppsConfigActivity` / `HiddenAppsContainerManagementActivity`; fall back to `openApplicationInfo` for Auto-Start when internal MIUI/HyperOS components are restricted.
+  - `OnePlus.java`: set `supportsBackgroundRestriction(true)`; prioritize `openApplicationInfo` on `SDK_INT >= 31` and include verified `com.oplus.battery/com.oplus.startupapp.view.StartupAppListActivity` / `com.oplus.safecenter` + `openApplicationInfo` fallback for Auto-Start.
   - `Huawei.java`: set `supportsBackgroundRestriction(true)` and include EMUI `StartupAppControlActivity` / `StartupNormalAppListActivity` / `ProtectActivity` fallbacks.
-  - `Transsion.java`: fixed `getDeviceManufacturer()` from `Manufacturer.ASUS` to `Manufacturer.TRANSSION`; added `Build.BRAND` matching, `getCapabilities`, `getPowerSavingGuide`, and `getAutoStartGuide`.
+  - `Transsion.java`: fixed `getDeviceManufacturer()` from `Manufacturer.ASUS` to `Manufacturer.TRANSSION`; added `Build.BRAND` matching, `getCapabilities`, and guides matching `Battery Lab -> Battery Saving Settings` and `Phone Master -> Toolbox -> Auto-start management`.
   - `Asus.java`, `Meizu.java`, `Letv.java`, `ZTE.java`: validated returned intents with `ActionsUtils.isIntentAvailable` / `firstAvailableIntent` with safe `openApplicationInfo` fallbacks and `null` auto-start when unavailable.
 - Removed unused `mockito-core:5.23.0` from `android/build.gradle` (its transitive `byte-buddy:1.17.7` failed Jetifier Java 24 class-file transformation) and added JUnit4 + Robolectric 4.14.1 (`23` JVM unit tests passing).
 - Verified live on Samsung SM-J720F (Android 10 / API 29): `RequestIgnoreBatteryOptimizations` launched cleanly without premature cancel, Deny returned `false`, Samsung guide opened `HighPowerApplicationsActivity` (`IGNORE_BATTERY_OPTIMIZATION_SETTINGS`), Allow returned `true`, and removing from `deviceidle whitelist` immediately reset status to `false`.

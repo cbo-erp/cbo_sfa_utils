@@ -23,15 +23,14 @@ public class OnePlus extends DeviceAbstract {
     private static final ComponentName[] ONEPLUS_AUTO_START = {
             new ComponentName("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"),
             new ComponentName("com.oneplus.security", "com.oneplus.security.autorun.AutorunMainActivity"),
+            new ComponentName("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"),
             new ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
             new ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")
     };
 
     private static final ComponentName[] ONEPLUS_POWER_SAVE = {
             new ComponentName("com.oneplus.security", "com.oneplus.security.highpowerapp.view.HighPowerAppActivity"),
-            new ComponentName("com.oneplus.security", "com.oneplus.security.cleanbackground.view.ManageBackgroundAppListActivity"),
-            new ComponentName("com.oplus.battery", "com.oplus.battery.PowerConsumptionActivity"),
-            new ComponentName("com.oplus.battery", "com.oplus.battery.PowerUsageModelActivity")
+            new ComponentName("com.oneplus.security", "com.oneplus.security.cleanbackground.view.ManageBackgroundAppListActivity")
     };
 
     @Override
@@ -89,8 +88,6 @@ public class OnePlus extends DeviceAbstract {
         if (Build.VERSION.SDK_INT >= 31) {
             return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                     ActionsUtils.openApplicationInfo(context),
-                    ActionsUtils.createIntent().setComponent(ONEPLUS_POWER_SAVE[2]),
-                    ActionsUtils.createIntent().setComponent(ONEPLUS_POWER_SAVE[3]),
                     ActionsUtils.createIntent().setComponent(ONEPLUS_POWER_SAVE[0]),
                     ActionsUtils.createIntent().setComponent(ONEPLUS_POWER_SAVE[1])
             ));
@@ -104,12 +101,21 @@ public class OnePlus extends DeviceAbstract {
 
     @Override
     public Intent getActionAutoStart(Context context) {
-        return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+        Intent intent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[0]),
                 ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[1]),
                 ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[2]),
-                ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[3])
+                ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[3]),
+                ActionsUtils.createIntent().setComponent(ONEPLUS_AUTO_START[4])
         ));
+        if (intent != null) {
+            return intent;
+        }
+        // OxygenOS 12+ / ColorOS codebase: Auto-launch is under App Info -> Battery usage
+        if (Build.VERSION.SDK_INT >= 31) {
+            return ActionsUtils.openApplicationInfo(context);
+        }
+        return null;
     }
 
     @Override

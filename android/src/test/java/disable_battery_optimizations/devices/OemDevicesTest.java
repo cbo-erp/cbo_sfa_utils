@@ -76,6 +76,14 @@ public class OemDevicesTest {
         Intent intent = oppo.getActionPowerSaving(context);
         assertNotNull(intent);
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, intent.getAction());
+
+        // When Oplus internal auto-start activity is unavailable/permission-blocked, falls back to App Info
+        Intent autoStart = oppo.getActionAutoStart(context);
+        assertNotNull(autoStart);
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, autoStart.getAction());
+
+        String autoSteps = String.join("\n", oppo.getAutoStartGuide(context).steps);
+        assertTrue(autoSteps.contains("Allow auto launch"));
     }
 
     @Test
@@ -111,6 +119,7 @@ public class OemDevicesTest {
     @Test
     @Config(sdk = Build.VERSION_CODES.Q)
     public void xiaomi_attachesPackageExtrasToHiddenAppsConfigIntent() {
+        registerAppInfo();
         registerComponent("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity");
 
         Xiaomi xiaomi = new Xiaomi();
@@ -121,13 +130,18 @@ public class OemDevicesTest {
         assertEquals("com.miui.powerkeeper", intent.getComponent().getPackageName());
         assertEquals(context.getPackageName(), intent.getStringExtra("package_name"));
         assertNotNull(intent.getStringExtra("package_label"));
+
+        // Falls back to App Info for Autostart when MIUI internal component is locked down
+        Intent autoStart = xiaomi.getActionAutoStart(context);
+        assertNotNull(autoStart);
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, autoStart.getAction());
     }
 
     @Test
     @Config(sdk = Build.VERSION_CODES.S)
     public void onePlus_android12PlusPrioritizesAppInfoAndSupportsOplusAutoStart() {
         registerAppInfo();
-        registerComponent("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity");
+        registerComponent("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity");
 
         OnePlus onePlus = new OnePlus();
         assertTrue(onePlus.getCapabilities(context).supportsBackgroundRestriction);
@@ -138,7 +152,8 @@ public class OemDevicesTest {
 
         Intent autoStart = onePlus.getActionAutoStart(context);
         assertNotNull(autoStart);
-        assertEquals("com.oplus.safecenter", autoStart.getComponent().getPackageName());
+        assertEquals("com.oplus.battery", autoStart.getComponent().getPackageName());
+        assertEquals("com.oplus.startupapp.view.StartupAppListActivity", autoStart.getComponent().getClassName());
     }
 
     @Test

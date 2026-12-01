@@ -22,6 +22,7 @@ public class Oppo extends DeviceAbstract {
     private static final ComponentName[] AUTOSTART = {
             new ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
             new ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+            new ComponentName("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"),
             new ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
             new ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity"),
             new ComponentName("com.coloros.oppoguardelf", "com.coloros.powermanager.fuelgaue.PowerUsageModelActivity"),
@@ -113,14 +114,23 @@ public class Oppo extends DeviceAbstract {
 
     @Override
     public Intent getActionAutoStart(Context context) {
-        return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+        Intent intent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setComponent(AUTOSTART[0]),
                 ActionsUtils.createIntent().setComponent(AUTOSTART[1]),
                 ActionsUtils.createIntent().setComponent(AUTOSTART[2]),
                 ActionsUtils.createIntent().setComponent(AUTOSTART[3]),
                 ActionsUtils.createIntent().setComponent(AUTOSTART[4]),
-                ActionsUtils.createIntent().setComponent(AUTOSTART[5])
+                ActionsUtils.createIntent().setComponent(AUTOSTART[5]),
+                ActionsUtils.createIntent().setComponent(AUTOSTART[6])
         ));
+        if (intent != null) {
+            return intent;
+        }
+        // ColorOS 12+ / Realme UI 3+: Auto-launch is inside App Info -> Battery usage
+        if (Build.VERSION.SDK_INT >= 31) {
+            return ActionsUtils.openApplicationInfo(context);
+        }
+        return null;
     }
 
     @Override
@@ -144,6 +154,21 @@ public class Oppo extends DeviceAbstract {
     @Override
     public BatteryGuide getAutoStartGuide(Context context) {
         String appName = getAppName(context);
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            return new BatteryGuide(
+                    "Oppo/Realme Auto Launch",
+                    "Allow " + appName + " to launch automatically.",
+                    Arrays.asList(
+                            "1. Open App Info for '" + appName + "'",
+                            "2. Tap on 'Battery usage'",
+                            "3. Enable 'Allow auto launch' (and 'Allow background activity')"
+                    ),
+                    0,
+                    null,
+                    null
+            );
+        }
 
         return new BatteryGuide(
                 "Oppo/Realme Auto Launch",

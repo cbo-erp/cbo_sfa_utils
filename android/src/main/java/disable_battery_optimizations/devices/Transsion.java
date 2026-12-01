@@ -40,15 +40,15 @@ public class Transsion extends DeviceAbstract {
         String appName = getAppName(context);
         return new BatteryGuide(
                 "Infinix/Tecno Battery Settings",
-                "Allow " + appName + " to run without battery restrictions.",
+                "Disable power saving restrictions for " + appName + ".",
                 Arrays.asList(
-                        "1. Open Phone Master / Battery Lab -> App Power Management",
-                        "2. Find '" + appName + "' and set to 'Don't optimize' / 'Unrestricted'",
+                        "1. Open Settings -> Battery Lab -> Battery Saving Settings (or App Info -> Battery)",
+                        "2. Find '" + appName + "' and disable Power Saving Management / set to Unrestricted",
                         "3. Return to the app"
                 ),
                 0,
                 null,
-                "If on App Info, tap Battery -> Unrestricted."
+                "You can also lock the app in Recent Apps to prevent background termination."
         );
     }
 
@@ -59,7 +59,7 @@ public class Transsion extends DeviceAbstract {
                 "Infinix/Tecno Auto-Start",
                 "Allow " + appName + " to start automatically.",
                 Arrays.asList(
-                        "1. Open Phone Master -> Auto-start Management",
+                        "1. Open Phone Master -> Toolbox -> Auto-start management",
                         "2. Toggle '" + appName + "' to ON"
                 ),
                 0,

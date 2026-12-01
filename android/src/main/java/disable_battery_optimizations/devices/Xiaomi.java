@@ -116,7 +116,8 @@ public class Xiaomi extends DeviceAbstract {
         return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setComponent(AUTO_START[0]),
                 ActionsUtils.createIntent().setComponent(AUTO_START[1]),
-                ActionsUtils.createIntent().setAction(ACTION_OP_AUTO_START).addCategory(Intent.CATEGORY_DEFAULT)
+                ActionsUtils.createIntent().setAction(ACTION_OP_AUTO_START).addCategory(Intent.CATEGORY_DEFAULT),
+                ActionsUtils.openApplicationInfo(context)
         ));
     }
 
