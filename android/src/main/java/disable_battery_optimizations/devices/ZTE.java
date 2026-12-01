@@ -52,7 +52,7 @@ public class ZTE extends DeviceAbstract {
     public Intent getActionAutoStart(Context context) {
         Intent intent = ActionsUtils.createIntent();
         intent.setComponent(new ComponentName(ZTE_HEARTYSERVICE_PACKAGE_NAME, ZTE_HEARTYSERVICE_AUTOSTART_ACTIVITY));
-        return intent;
+        return ActionsUtils.isIntentAvailable(context, intent) ? intent : null;
     }
 
     @Override

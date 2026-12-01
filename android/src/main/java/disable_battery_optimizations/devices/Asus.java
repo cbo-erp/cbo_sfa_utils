@@ -48,7 +48,7 @@ public class Asus extends DeviceAbstract {
         Intent intent = ActionsUtils.createIntent();
         intent.putExtra("showNotice", true);
         intent.setComponent(new ComponentName(ASUS_PACKAGE_MOBILEMANAGER, ASUS_ACTIVITY_AUTOSTART));
-        return intent;
+        return ActionsUtils.isIntentAvailable(context, intent) ? intent : null;
     }
 
     @Override
@@ -56,7 +56,7 @@ public class Asus extends DeviceAbstract {
         Intent intent = ActionsUtils.createIntent();
         intent.putExtra("showNotice", true);
         intent.setComponent(new ComponentName(ASUS_PACKAGE_MOBILEMANAGER, ASUS_ACTIVITY_FUNCTION));
-        return intent;
+        return ActionsUtils.isIntentAvailable(context, intent) ? intent : null;
     }
 
     @Override

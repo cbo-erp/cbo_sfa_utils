@@ -39,9 +39,11 @@ public class Vivo extends DeviceAbstract {
 
     @Override
     public boolean isThatRom() {
-        return Build.BRAND.equalsIgnoreCase(getDeviceManufacturer().toString()) ||
-                Build.MANUFACTURER.equalsIgnoreCase(getDeviceManufacturer().toString()) ||
-                Build.FINGERPRINT.toLowerCase().contains(getDeviceManufacturer().toString());
+        String brand = Build.BRAND != null ? Build.BRAND.toLowerCase() : "";
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase() : "";
+        String fingerprint = Build.FINGERPRINT != null ? Build.FINGERPRINT.toLowerCase() : "";
+        return brand.contains("vivo") || manufacturer.contains("vivo") || fingerprint.contains("vivo")
+                || brand.contains("iqoo") || manufacturer.contains("iqoo") || fingerprint.contains("iqoo");
     }
 
     @Override
@@ -54,6 +56,7 @@ public class Vivo extends DeviceAbstract {
         return new DeviceCapabilities.Builder()
                 .setSupportsDoze(true)
                 .setSupportsAutoStart(true)
+                .setSupportsBackgroundRestriction(true)
                 .setCanVerifyDoze(false) // Vivo verification is unreliable
                 .setRequiresManualConfirmation(true)
                 .build();
@@ -90,6 +93,14 @@ public class Vivo extends DeviceAbstract {
 
     @Override
     public Intent getActionPowerSaving(Context context) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                    ActionsUtils.openApplicationInfo(context),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[0]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[1]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[2])
+            ));
+        }
         return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[0]),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[1]),
@@ -113,6 +124,21 @@ public class Vivo extends DeviceAbstract {
     @Override
     public BatteryGuide getPowerSavingGuide(Context context) {
         String appName = getAppName(context);
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            return new BatteryGuide(
+                    "Vivo Battery Management",
+                    "Allow unrestricted background power usage for " + appName + ".",
+                    Arrays.asList(
+                            "1. Open App Info for '" + appName + "'",
+                            "2. Tap 'Battery' or 'App battery usage'",
+                            "3. Select 'Unrestricted' or 'High background power usage'"
+                    ),
+                    0,
+                    null,
+                    "Settings might vary across Funtouch OS / OriginOS versions."
+            );
+        }
 
         return new BatteryGuide(
                 "Vivo Battery Management",

@@ -45,6 +45,7 @@ public class Huawei extends DeviceAbstract {
         return new DeviceCapabilities.Builder()
                 .setSupportsDoze(true)
                 .setSupportsAutoStart(true)
+                .setSupportsBackgroundRestriction(true)
                 .setCanVerifyDoze(false)
                 .setRequiresManualConfirmation(true)
                 .build();
@@ -81,11 +82,13 @@ public class Huawei extends DeviceAbstract {
 
     @Override
     public Intent getActionPowerSaving(Context context) {
-        Intent intent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+        return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setAction(HUAWEI_ACTION_POWERSAVING),
+                ActionsUtils.createIntent().setComponent(android.content.ComponentName.unflattenFromString(HUAWEI_AUTOSTART_COMPONENTS[2])),
+                ActionsUtils.createIntent().setComponent(android.content.ComponentName.unflattenFromString(HUAWEI_AUTOSTART_COMPONENTS[1])),
+                ActionsUtils.createIntent().setComponent(android.content.ComponentName.unflattenFromString(HUAWEI_AUTOSTART_COMPONENTS[0])),
                 ActionsUtils.openApplicationInfo(context)
         ));
-        return intent;
     }
 
     @Override

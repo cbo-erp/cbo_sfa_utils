@@ -54,6 +54,7 @@ public class Xiaomi extends DeviceAbstract {
         return new DeviceCapabilities.Builder()
                 .setSupportsDoze(true)
                 .setSupportsAutoStart(true)
+                .setSupportsBackgroundRestriction(true)
                 .setSupportsDeepOptimization(true)
                 .setCanVerifyDoze(false)
                 .setRequiresManualConfirmation(true)
@@ -91,20 +92,21 @@ public class Xiaomi extends DeviceAbstract {
 
     @Override
     public Intent getActionPowerSaving(Context context) {
+        String packageName = context.getPackageName();
+        String appName = getAppName(context);
+
         Intent intent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
-                ActionsUtils.createIntent().setComponent(POWER_SAVE[0]),
+                ActionsUtils.createIntent().setComponent(POWER_SAVE[0])
+                        .putExtra("package_name", packageName)
+                        .putExtra("package_label", appName),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[1]),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[2])
+                        .putExtra("package_name", packageName)
+                        .putExtra("package_label", appName),
+                ActionsUtils.createIntent().setAction(ACTION_POWER_HIDE_LIST)
+                        .putExtra("package_name", packageName)
+                        .putExtra("package_label", appName)
         ));
-
-        if (intent == null) {
-            intent = ActionsUtils.createIntent().setAction(ACTION_POWER_HIDE_LIST);
-            intent.putExtra("package_name", context.getPackageName());
-            intent.putExtra("package_label", getAppName(context));
-            if (!ActionsUtils.isIntentAvailable(context, intent)) {
-                intent = null;
-            }
-        }
 
         return intent != null ? intent : ActionsUtils.openApplicationInfo(context);
     }

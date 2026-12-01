@@ -50,28 +50,34 @@ public class Meizu extends DeviceAbstract {
 
     @Override
     public Intent getActionPowerSaving(Context context) {
-        Intent intent = ActionsUtils.createIntent().setAction(MEIZU_POWERSAVING_ACTION);
-        if (ActionsUtils.isIntentAvailable(context, intent)) {
-            return intent;
+        Intent actionIntent = ActionsUtils.createIntent().setAction(MEIZU_POWERSAVING_ACTION);
+        if (ActionsUtils.isIntentAvailable(context, actionIntent)) {
+            return actionIntent;
         }
 
         MEIZU_SECURITY_CENTER_VERSION mSecVersion = getMeizuSecVersion(context);
-        intent = ActionsUtils.createIntent();
+        Intent componentIntent = ActionsUtils.createIntent();
         if (mSecVersion == MEIZU_SECURITY_CENTER_VERSION.SEC_2_2) {
-            intent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[0]);
+            componentIntent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[0]);
         } else if (mSecVersion == MEIZU_SECURITY_CENTER_VERSION.SEC_3_4) {
-            intent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[1]);
+            componentIntent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[1]);
         } else if (mSecVersion == MEIZU_SECURITY_CENTER_VERSION.SEC_3_7) {
-            intent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[2]);
+            componentIntent.setClassName(MEIZU_DEFAULT_PACKAGE, MEIZU_COMPONENTS[2]);
         } else {
-            return getDefaultSettingAction(context);
+            componentIntent = null;
         }
-        return intent;
+
+        return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                componentIntent,
+                getDefaultSettingAction(context),
+                ActionsUtils.openApplicationInfo(context)
+        ));
     }
 
     @Override
     public Intent getActionAutoStart(Context context) {
-        return getDefaultSettingAction(context);
+        Intent intent = getDefaultSettingAction(context);
+        return ActionsUtils.isIntentAvailable(context, intent) ? intent : null;
     }
 
     private Intent getDefaultSettingAction(Context context) {

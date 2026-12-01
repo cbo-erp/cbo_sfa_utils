@@ -21,6 +21,20 @@ public class ActionsUtils {
         return intent;
     }
 
+    /**
+     * Returns a copy of {@code intent} with {@link Intent#FLAG_ACTIVITY_NEW_TASK} cleared so it can
+     * be launched via {@code ActivityResultLauncher<Intent>} without causing an immediate canceled result.
+     */
+    @Nullable
+    public static Intent forActivityResult(@Nullable Intent intent) {
+        if (intent == null) {
+            return null;
+        }
+        Intent clone = new Intent(intent);
+        clone.setFlags(clone.getFlags() & ~Intent.FLAG_ACTIVITY_NEW_TASK);
+        return clone;
+    }
+
     public static String getExtrasDebugInformations(Intent intent) {
         StringBuilder stringBuilder = new StringBuilder();
         if (intent != null) {
@@ -51,7 +65,27 @@ public class ActionsUtils {
         if (intent == null) return false;
         final PackageManager mgr = ctx.getPackageManager();
         List<ResolveInfo> list = mgr.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY);
-        return  !list.isEmpty();
+        if (list == null || list.isEmpty()) {
+            return false;
+        }
+        String ownPackage = ctx.getPackageName();
+        for (ResolveInfo info : list) {
+            if (info == null || info.activityInfo == null) {
+                continue;
+            }
+            boolean isSelfOrExported = info.activityInfo.exported
+                    || (ownPackage != null && ownPackage.equals(info.activityInfo.packageName));
+            if (!isSelfOrExported) {
+                continue;
+            }
+            String permission = info.activityInfo.permission;
+            if (permission != null
+                    && ctx.checkCallingOrSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     @Nullable

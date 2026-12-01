@@ -1,23 +1,28 @@
 package com.cbo.sfa_utils.helper
 
+import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
+import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import disable_battery_optimizations.managers.BatteryOptimizationManager
 import disable_battery_optimizations.managers.KillerManager
 import disable_battery_optimizations.models.OptimizationVerificationStatus
+import disable_battery_optimizations.utils.ActionsUtils
 import disable_battery_optimizations.utils.BatteryOptimizationUtil
 import disable_battery_optimizations.utils.LogUtils
 import disable_battery_optimizations.utils.PrefKeys
 import disable_battery_optimizations.utils.PrefUtils
+import java.lang.ref.WeakReference
 
 /**
  * Modernized BatteryOptimizationHelper.
@@ -28,8 +33,20 @@ import disable_battery_optimizations.utils.PrefUtils
  */
 object BatteryOptimizationHelper {
 
+    enum class VerificationStep {
+        DOZE,
+        AUTO_START,
+        BACKGROUND_RESTRICTION
+    }
+
     private var batteryLauncher: ActivityResultLauncher<Intent?>? = null
     private var batteryLauncherCallback: BatteryOptimizationUtil.OnOptimizationActionCallback? = null
+    @Volatile
+    private var pendingStep: VerificationStep? = null
+    @Volatile
+    private var pendingLifecycleObserver: DefaultLifecycleObserver? = null
+    @Volatile
+    private var pendingLifecycleOwner: WeakReference<ComponentActivity>? = null
 
     fun initSetup(activity: ComponentActivity) {
         try {
@@ -44,9 +61,21 @@ object BatteryOptimizationHelper {
     }
 
     fun clearActivity() {
+        removePendingLifecycleObserver()
         batteryLauncher = null
         batteryLauncherCallback = null
+        pendingStep = null
         LogUtils.i("BatteryOptHelper", "Activity cleared")
+    }
+
+    private fun removePendingLifecycleObserver() {
+        val observer = pendingLifecycleObserver
+        val owner = pendingLifecycleOwner?.get()
+        pendingLifecycleObserver = null
+        pendingLifecycleOwner = null
+        if (observer != null && owner != null) {
+            owner.lifecycle.removeObserver(observer)
+        }
     }
 
     // --- Check APIs ---
@@ -100,13 +129,9 @@ object BatteryOptimizationHelper {
             return
         }
 
-        // Step 1: Try programmatic approach first (Android 12+)
-        if (tryRequestIgnoreBatteryOptimizationsProgrammatically(activity)) {
+        // Step 1: Try programmatic Doze exemption first (Android 6.0+ / API 23+)
+        if (tryRequestIgnoreBatteryOptimizationsProgrammatically(activity, callback)) {
             LogUtils.i("BatteryOptHelper", "✅ Battery optimization exemption requested programmatically")
-            // Set callback for when user returns from system dialog
-            batteryLauncherCallback = callback
-            // Attach lifecycle observer to verify when activity resumes
-            attachLifecycleObserver(activity)
             return
         }
 
@@ -115,15 +140,47 @@ object BatteryOptimizationHelper {
         showBatteryOptimizationDialog(activity, callback)
     }
 
-    private fun tryRequestIgnoreBatteryOptimizationsProgrammatically(activity: ComponentActivity): Boolean {
+    private fun hasRequestIgnoreBatteryOptimizationsPermission(context: Context): Boolean {
+        return try {
+            val pm = context.packageManager
+            val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(
+                    context.packageName,
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_PERMISSIONS.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, PackageManager.GET_PERMISSIONS)
+            }
+            packageInfo.requestedPermissions?.contains(
+                Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+            ) == true
+        } catch (e: Exception) {
+            LogUtils.e("BatteryOptHelper", "Failed to check REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission: ${e.message}")
+            false
+        }
+    }
+
+    private fun tryRequestIgnoreBatteryOptimizationsProgrammatically(
+        activity: ComponentActivity,
+        callback: BatteryOptimizationUtil.OnOptimizationActionCallback
+    ): Boolean {
         try {
-            // On Android 12+, try requesting programmatically
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) { // API 31+
-                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                intent.data = Uri.parse("package:${activity.packageName}")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+                hasRequestIgnoreBatteryOptimizationsPermission(activity)
+            ) {
+                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                    data = Uri.parse("package:${activity.packageName}")
+                }
                 if (intent.resolveActivity(activity.packageManager) != null) {
-                    LogUtils.i("BatteryOptHelper", "🚀 Requesting battery optimization exemption (Android 12+)")
-                    activity.startActivity(intent)
+                    LogUtils.i("BatteryOptHelper", "🚀 Requesting battery optimization exemption programmatically (API ${Build.VERSION.SDK_INT})")
+                    launchIntentAndVerify(
+                        activity,
+                        intent,
+                        callback,
+                        "doze-programmatic",
+                        VerificationStep.DOZE
+                    )
                     return true
                 }
             }
@@ -137,7 +194,8 @@ object BatteryOptimizationHelper {
         activity: ComponentActivity,
         intent: Intent?,
         callback: BatteryOptimizationUtil.OnOptimizationActionCallback,
-        intentName: String
+        intentName: String,
+        step: VerificationStep
     ) {
         if (intent == null) {
             LogUtils.i("BatteryOptHelper", "$intentName intent is null, calling onCanceled")
@@ -145,18 +203,29 @@ object BatteryOptimizationHelper {
             return
         }
 
+        pendingStep = step
         batteryLauncherCallback = callback
         try {
-            if (batteryLauncher != null) {
+            val launcher = batteryLauncher
+            if (launcher != null) {
                 LogUtils.i("BatteryOptHelper", "🚀 Launching $intentName via ActivityResult")
-                batteryLauncher?.launch(intent)
+                launcher.launch(ActionsUtils.forActivityResult(intent))
             } else {
                 LogUtils.i("BatteryOptHelper", "🚀 Launching $intentName via startActivity (fallback)")
-                activity.startActivity(intent)
                 attachLifecycleObserver(activity)
+                activity.startActivity(intent)
             }
         } catch (e: ActivityNotFoundException) {
             LogUtils.e("BatteryOptHelper", "Activity not found for $intentName: ${e.message}")
+            removePendingLifecycleObserver()
+            pendingStep = null
+            batteryLauncherCallback = null
+            callback.onCanceled()
+        } catch (e: SecurityException) {
+            LogUtils.e("BatteryOptHelper", "Permission denied launching $intentName: ${e.message}")
+            removePendingLifecycleObserver()
+            pendingStep = null
+            batteryLauncherCallback = null
             callback.onCanceled()
         }
     }
@@ -178,7 +247,7 @@ object BatteryOptimizationHelper {
                 override fun onAccepted() {
                     val intent = BatteryOptimizationManager.getInstance(activity).dozeIntent
                             ?: BatteryOptimizationUtil.getAppSettingsIntent(activity)
-                    launchIntentAndVerify(activity, intent, callback, "doze")
+                    launchIntentAndVerify(activity, intent, callback, "doze", VerificationStep.DOZE)
                 }
                 override fun onCanceled() = callback.onCanceled()
             }
@@ -202,7 +271,7 @@ object BatteryOptimizationHelper {
             "Auto Start Guide",
             object : BatteryOptimizationUtil.OnOptimizationActionCallback {
                 override fun onAccepted() {
-                    launchIntentAndVerify(activity, manager.autoStartIntent, callback, "auto-start")
+                    launchIntentAndVerify(activity, manager.autoStartIntent, callback, "auto-start", VerificationStep.AUTO_START)
                 }
                 override fun onCanceled() = callback.onCanceled()
             }
@@ -226,7 +295,13 @@ object BatteryOptimizationHelper {
             "Background Performance Guide",
             object : BatteryOptimizationUtil.OnOptimizationActionCallback {
                 override fun onAccepted() {
-                    launchIntentAndVerify(activity, manager.backgroundRestrictionIntent, callback, "background-restriction")
+                    launchIntentAndVerify(
+                        activity,
+                        manager.backgroundRestrictionIntent,
+                        callback,
+                        "background-restriction",
+                        VerificationStep.BACKGROUND_RESTRICTION
+                    )
                 }
                 override fun onCanceled() = callback.onCanceled()
             }
@@ -268,8 +343,8 @@ object BatteryOptimizationHelper {
                 }
             }
             override fun onCanceled() {
-                LogUtils.i("BatteryOptHelper", "→ Step 2: User skipped background restriction, moving to auto-start")
-                nextStepAutoStart.onAccepted()
+                LogUtils.i("BatteryOptHelper", "❌ Step 1: Critical Doze optimization canceled/not disabled, aborting")
+                callback.onCanceled()
             }
         }
 
@@ -296,49 +371,106 @@ object BatteryOptimizationHelper {
      */
     private fun handleVerificationResult(activity: ComponentActivity) {
         val callback = batteryLauncherCallback
+        val step = pendingStep
         batteryLauncherCallback = null
+        pendingStep = null
 
-        LogUtils.i("BatteryOptHelper", "Verifying battery optimization settings after user returns from settings")
-
-        // Check DOZE - if disabled, user successfully changed it
-        if (isBatteryOptimizationDisabled(activity)) {
-            LogUtils.i("BatteryOptHelper", "✅ Doze verification SUCCESS")
-            PrefUtils.saveToPrefs(activity, PrefKeys.IS_BATTERY_OPTIMIZATION_ACCEPTED, true)
+        LogUtils.i("BatteryOptHelper", "Verifying optimization settings after user returns (step=$step)")
+        val accepted = verifyAndPersistStep(activity, step)
+        if (accepted) {
             callback?.onAccepted()
-            return
+        } else {
+            callback?.onCanceled()
         }
+    }
 
-        // Check AUTO-START - if enabled (properly configured), user successfully changed it
-        if (isAutoStartEnabled(activity)) {
-            LogUtils.i("BatteryOptHelper", "✅ Auto-start verification SUCCESS")
-            PrefUtils.saveToPrefs(activity, PrefKeys.IS_MAN_AUTO_START_ACCEPTED, true)
-            callback?.onAccepted()
-            return
+    @VisibleForTesting
+    internal fun verifyAndPersistStep(context: Context, step: VerificationStep?): Boolean {
+        return when (step) {
+            VerificationStep.DOZE -> {
+                val disabled = isBatteryOptimizationDisabled(context)
+                PrefUtils.saveToPrefs(context, PrefKeys.IS_BATTERY_OPTIMIZATION_ACCEPTED, disabled)
+                if (disabled) {
+                    LogUtils.i("BatteryOptHelper", "✅ Doze verification SUCCESS")
+                } else {
+                    LogUtils.i("BatteryOptHelper", "❌ Doze verification FAILED")
+                }
+                disabled
+            }
+
+            VerificationStep.AUTO_START -> {
+                val manager = BatteryOptimizationManager.getInstance(context)
+                when (manager.checkAutoStartStatus()) {
+                    OptimizationVerificationStatus.UNRESTRICTED,
+                    OptimizationVerificationStatus.NOT_SUPPORTED -> {
+                        LogUtils.i("BatteryOptHelper", "✅ Auto-start verification SUCCESS")
+                        true
+                    }
+                    OptimizationVerificationStatus.UNKNOWN -> {
+                        PrefUtils.saveToPrefs(context, PrefKeys.IS_MAN_AUTO_START_ACCEPTED, true)
+                        val enabled = isAutoStartEnabled(context)
+                        LogUtils.i("BatteryOptHelper", "✅ Auto-start manual confirmation saved (enabled=$enabled)")
+                        enabled
+                    }
+                    OptimizationVerificationStatus.RESTRICTED -> {
+                        LogUtils.i("BatteryOptHelper", "❌ Auto-start verification FAILED")
+                        false
+                    }
+                }
+            }
+
+            VerificationStep.BACKGROUND_RESTRICTION -> {
+                val manager = BatteryOptimizationManager.getInstance(context)
+                when (manager.checkBackgroundRestrictionStatus()) {
+                    OptimizationVerificationStatus.UNRESTRICTED,
+                    OptimizationVerificationStatus.NOT_SUPPORTED -> {
+                        PrefUtils.saveToPrefs(context, PrefKeys.IS_MAN_BATTERY_OPTIMIZATION_ACCEPTED, true)
+                        LogUtils.i("BatteryOptHelper", "✅ Background restriction verification SUCCESS")
+                        true
+                    }
+                    OptimizationVerificationStatus.RESTRICTED -> {
+                        PrefUtils.saveToPrefs(context, PrefKeys.IS_MAN_BATTERY_OPTIMIZATION_ACCEPTED, false)
+                        LogUtils.i("BatteryOptHelper", "❌ Background restriction verification FAILED (system restricted)")
+                        false
+                    }
+                    OptimizationVerificationStatus.UNKNOWN -> {
+                        PrefUtils.saveToPrefs(context, PrefKeys.IS_MAN_BATTERY_OPTIMIZATION_ACCEPTED, true)
+                        LogUtils.i("BatteryOptHelper", "✅ Background restriction manual confirmation saved")
+                        true
+                    }
+                }
+            }
+
+            null -> {
+                LogUtils.i("BatteryOptHelper", "❌ Verification FAILED: No pending step")
+                false
+            }
         }
-
-        // Check BACKGROUND RESTRICTION - if disabled, user successfully changed it
-        if (isManBatteryOptimizationDisabled(activity)) {
-            LogUtils.i("BatteryOptHelper", "✅ Background restriction verification SUCCESS")
-            PrefUtils.saveToPrefs(activity, PrefKeys.IS_MAN_BATTERY_OPTIMIZATION_ACCEPTED, true)
-            callback?.onAccepted()
-            return
-        }
-
-        // None of the settings passed verification - user likely cancelled
-        LogUtils.i("BatteryOptHelper", "❌ Verification FAILED: Setting not applied, user likely cancelled")
-        callback?.onCanceled()
     }
 
     private fun attachLifecycleObserver(activity: ComponentActivity) {
-        activity.window.decorView.postDelayed({
-            activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
-                override fun onResume(owner: LifecycleOwner) {
-                    LogUtils.i("BatteryOptHelper", "↩️ Activity resumed, verifying optimization status")
-                    handleVerificationResult(activity)
-                    owner.lifecycle.removeObserver(this)
+        removePendingLifecycleObserver()
+        val observer = object : DefaultLifecycleObserver {
+            private var hasPaused = false
+
+            override fun onPause(owner: LifecycleOwner) {
+                hasPaused = true
+            }
+
+            override fun onResume(owner: LifecycleOwner) {
+                if (!hasPaused) return
+                LogUtils.i("BatteryOptHelper", "↩️ Activity resumed after pause, verifying optimization status")
+                owner.lifecycle.removeObserver(this)
+                if (pendingLifecycleObserver === this) {
+                    pendingLifecycleObserver = null
+                    pendingLifecycleOwner = null
                 }
-            })
-        }, 500)
+                handleVerificationResult(activity)
+            }
+        }
+        pendingLifecycleObserver = observer
+        pendingLifecycleOwner = WeakReference(activity)
+        activity.lifecycle.addObserver(observer)
     }
 
     fun isAllOptimizationsDisabled(context: Context): Boolean {

@@ -38,7 +38,10 @@ public class Letv extends DeviceAbstract {
         Intent intent = ActionsUtils.createIntent();
         intent.setComponent(new ComponentName("com.letv.android.letvsafe",
                 "com.letv.android.letvsafe.BackgroundAppManageActivity"));
-        return intent;
+        if (ActionsUtils.isIntentAvailable(context, intent)) {
+            return intent;
+        }
+        return ActionsUtils.openApplicationInfo(context);
     }
 
     @Override
@@ -46,7 +49,7 @@ public class Letv extends DeviceAbstract {
         Intent intent = ActionsUtils.createIntent();
         intent.setComponent(new ComponentName("com.letv.android.letvsafe",
                         "com.letv.android.letvsafe.AutobootManageActivity"));
-        return intent;
+        return ActionsUtils.isIntentAvailable(context, intent) ? intent : null;
     }
 
     @Override

@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.provider.Settings;
 
 import java.util.Arrays;
 
@@ -49,17 +50,17 @@ public class Samsung extends DeviceAbstract {
         }
 
         return new BatteryGuide(
-                "Samsung App Battery Settings",
-                "Allow unrestricted background usage for this app.",
+                "Samsung Battery Optimization Settings",
+                "Allow " + appName + " to run without battery optimization.",
                 Arrays.asList(
-                        "1. You're now viewing the App Info page",
-                        "2. Scroll down and tap Battery",
-                        "3. Select Unrestricted (or Unlimited if available)",
-                        "4. Confirm and return to the app"
+                        "1. Tap 'Apps not optimised' at the top",
+                        "2. Select 'All'",
+                        "3. Find " + appName + " and turn the switch OFF",
+                        "4. Return to the app"
                 ),
                 0,
                 null,
-                "If Battery option is not visible, your device may not support this setting. Return to continue."
+                "If you are on App Info instead, open Battery -> Optimise battery usage -> All -> turn " + appName + " OFF."
         );
     }
 
@@ -105,12 +106,17 @@ public class Samsung extends DeviceAbstract {
     public Intent getActionPowerSaving(Context context) {
         if (Build.VERSION.SDK_INT >= 31) { // Android 12+ (OneUI 4+)
             return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                    ActionsUtils.openApplicationInfo(context),
                     ActionsUtils.createIntent().setAction("com.samsung.android.sm.ACTION_BATTERY"),
-                    ActionsUtils.createIntent().setAction("com.samsung.android.sm.ACTION_DEVICE_MAINTENANCE"),
+                    ActionsUtils.createIntent().setAction("com.samsung.android.sm.ACTION_DEVICE_MAINTENANCE")
+            ));
+        } else { // Pre-Android 12 (OneUI < 4)
+            return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                    ActionsUtils.createIntent().setAction(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                    new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     ActionsUtils.openApplicationInfo(context)
             ));
-        } else { // Pre-Android 12 (J7, older devices)
-            return ActionsUtils.openApplicationInfo(context);
         }
     }
 

@@ -38,8 +38,10 @@ public class Oppo extends DeviceAbstract {
 
     @Override
     public boolean isThatRom() {
-        String manufacturer = Build.MANUFACTURER.toLowerCase();
-        return manufacturer.contains("oppo") || manufacturer.contains("realme");
+        String brand = Build.BRAND != null ? Build.BRAND.toLowerCase() : "";
+        String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER.toLowerCase() : "";
+        return manufacturer.contains("oppo") || manufacturer.contains("realme")
+                || brand.contains("oppo") || brand.contains("realme");
     }
 
     @Override
@@ -52,6 +54,7 @@ public class Oppo extends DeviceAbstract {
         return new DeviceCapabilities.Builder()
                 .setSupportsDoze(true)
                 .setSupportsAutoStart(true)
+                .setSupportsBackgroundRestriction(true)
                 .setCanVerifyDoze(false)
                 .setRequiresManualConfirmation(true)
                 .build();
@@ -88,14 +91,24 @@ public class Oppo extends DeviceAbstract {
 
     @Override
     public Intent getActionPowerSaving(Context context) {
-        Intent intent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+        if (Build.VERSION.SDK_INT >= 31) { // ColorOS 12+ / Realme UI 3+: App Info -> Battery usage -> Allow background activity
+            return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                    ActionsUtils.openApplicationInfo(context),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[2]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[3]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[0]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[1]),
+                    ActionsUtils.createIntent().setComponent(POWER_SAVE[4])
+            ));
+        }
+        return ActionsUtils.firstAvailableIntent(context, Arrays.asList(
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[0]),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[1]),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[2]),
                 ActionsUtils.createIntent().setComponent(POWER_SAVE[3]),
-                ActionsUtils.createIntent().setComponent(POWER_SAVE[4])
+                ActionsUtils.createIntent().setComponent(POWER_SAVE[4]),
+                ActionsUtils.openApplicationInfo(context)
         ));
-        return intent != null ? intent : ActionsUtils.openApplicationInfo(context);
     }
 
     @Override

@@ -9,6 +9,7 @@ import android.provider.Settings;
 
 import androidx.annotation.DrawableRes;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import disable_battery_optimizations.models.BatteryGuide;
@@ -38,6 +39,18 @@ public abstract class DeviceAbstract implements DeviceBase {
 
     @Override
     public OptimizationVerificationStatus checkBatteryOptimizationStatus(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && getCapabilities(context).canVerifyDoze) {
+            if (isActionDozeModeNotNecessary(context)) {
+                LogUtils.d(this.getClass().getSimpleName(), "✅ Doze mode check: UNRESTRICTED (PowerManager confirms)");
+                return OptimizationVerificationStatus.UNRESTRICTED;
+            }
+            if (PrefUtils.hasKey(context, PrefKeys.IS_BATTERY_OPTIMIZATION_ACCEPTED)) {
+                PrefUtils.removeFromPrefs(context, PrefKeys.IS_BATTERY_OPTIMIZATION_ACCEPTED);
+            }
+            LogUtils.d(this.getClass().getSimpleName(), "❌ Doze mode check: RESTRICTED (PowerManager confirms)");
+            return OptimizationVerificationStatus.RESTRICTED;
+        }
+
         if (isActionDozeModeNotNecessary(context)) {
             LogUtils.d(this.getClass().getSimpleName(), "✅ Doze mode check: UNRESTRICTED (already ignored)");
             return OptimizationVerificationStatus.UNRESTRICTED;
@@ -168,10 +181,17 @@ public abstract class DeviceAbstract implements DeviceBase {
     public Intent getActionDozeMode(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (!isActionDozeModeNotNecessary(context)) {
-                Intent dozeIntent = ActionsUtils.createIntent();
-                dozeIntent.setAction(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-                LogUtils.d(this.getClass().getSimpleName(), "🚀 Creating Doze mode intent");
-                return dozeIntent;
+                Intent dozeIntent = ActionsUtils.firstAvailableIntent(context, Arrays.asList(
+                        ActionsUtils.createIntent().setAction(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                        new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ));
+                if (dozeIntent != null) {
+                    LogUtils.d(this.getClass().getSimpleName(), "🚀 Creating Doze mode intent");
+                    return dozeIntent;
+                }
+                LogUtils.i(this.getClass().getSimpleName(), "getActionDozeMode: Doze settings unavailable, falling back to App Info");
+                return ActionsUtils.openApplicationInfo(context);
             } else {
                 LogUtils.i(this.getClass().getSimpleName(), "getActionDozeMode: App already ignoring battery optimization");
             }
